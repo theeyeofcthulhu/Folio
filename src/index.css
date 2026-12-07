@@ -133,6 +133,19 @@
   background-color: rgba(251, 113, 133, 0.22) !important;
 }
 
+.folio-cm-host .cm-cursorLayer .cm-cursor,
+.folio-cm-host .cm-cursor,
+.folio-cm-host .cm-dropCursor {
+  border-left-color: #9f1239 !important;
+  border-left-width: 1.8px !important;
+}
+
+.dark .folio-cm-host .cm-cursorLayer .cm-cursor,
+.dark .folio-cm-host .cm-cursor,
+.dark .folio-cm-host .cm-dropCursor {
+  border-left-color: #fb7185 !important;
+}
+
 .folio-cm-host .cm-fat-cursor {
   background-color: rgba(159, 18, 57, 0.72) !important;
   color: #ffffff !important;

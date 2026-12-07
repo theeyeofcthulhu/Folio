@@ -1,0 +1,27 @@
+{
+  "appId": "com.folio.writingstudio",
+  "productName": "Folio",
+  "extraMetadata": {
+    "name": "folio-writing-studio",
+    "description": "A three-pane Markdown writing studio for fiction and fanfiction.",
+    "author": "Folio"
+  },
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*"
+  ],
+  "mac": {
+    "category": "public.app-category.productivity",
+    "target": ["dmg", "zip"]
+  },
+  "win": {
+    "target": ["nsis", "portable"]
+  },
+  "linux": {
+    "category": "Office",
+    "target": ["AppImage"]
+  }
+}

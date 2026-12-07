@@ -1,0 +1,455 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Lora", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #f7f5f0;
+    color: #1c1917;
+  }
+
+  .dark body {
+    background-color: #121211;
+    color: #e7e5e4;
+  }
+}
+
+/* Subtle custom scrollbars for a focused writing desk */
+.folio-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.folio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.folio-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(120, 113, 108, 0.25);
+  border-radius: 9999px;
+}
+
+.folio-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(120, 113, 108, 0.45);
+}
+
+/* CodeMirror 6 Monospace Plain-Text Markdown Editor */
+.folio-cm-host {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.folio-cm-host .cm-editor {
+  height: 100%;
+  width: 100%;
+  background: transparent;
+  color: #1c1917;
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  line-height: 1.75;
+  outline: none;
+}
+
+.dark .folio-cm-host .cm-editor {
+  color: #e7e5e4;
+}
+
+.folio-cm-host .cm-scroller {
+  font-family: var(--font-mono);
+  overflow: auto;
+  padding: 20px 0 40px 0;
+}
+
+.folio-cm-host .cm-content {
+  padding: 0 28px 120px 20px;
+  max-width: 76ch;
+  caret-color: #9f1239;
+}
+
+.dark .folio-cm-host .cm-content {
+  caret-color: #fb7185;
+}
+
+.folio-cm-host .cm-line {
+  padding: 0 4px;
+}
+
+.folio-cm-host .cm-gutters {
+  background: transparent;
+  border-right: none;
+  color: #a8a29e;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding-left: 12px;
+  user-select: none;
+}
+
+.dark .folio-cm-host .cm-gutters {
+  color: #57534e;
+}
+
+.folio-cm-host .cm-activeLineGutter {
+  background: transparent;
+  color: #57534e;
+}
+
+.dark .folio-cm-host .cm-activeLineGutter {
+  color: #a8a29e;
+}
+
+.folio-cm-host .cm-activeLine {
+  background-color: rgba(28, 25, 23, 0.03);
+}
+
+.dark .folio-cm-host .cm-activeLine {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.folio-cm-host .cm-selectionBackground,
+.folio-cm-host .cm-editor ::selection {
+  background-color: rgba(159, 18, 57, 0.14) !important;
+}
+
+.dark .folio-cm-host .cm-selectionBackground,
+.dark .folio-cm-host .cm-editor ::selection {
+  background-color: rgba(251, 113, 133, 0.22) !important;
+}
+
+.folio-cm-host .cm-fat-cursor {
+  background-color: rgba(159, 18, 57, 0.72) !important;
+  color: #ffffff !important;
+}
+
+.dark .folio-cm-host .cm-fat-cursor {
+  background-color: rgba(251, 113, 133, 0.8) !important;
+  color: #121211 !important;
+}
+
+.folio-cm-host .cm-vim-panel {
+  background-color: #f0ede6;
+  color: #1c1917;
+  border-top: 1px solid #e4dfd5;
+  padding: 4px 14px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.dark .folio-cm-host .cm-vim-panel {
+  background-color: #1c1b19;
+  color: #e7e5e4;
+  border-top: 1px solid #2e2c29;
+}
+
+.folio-cm-host .cm-vim-panel input {
+  outline: none;
+  font-family: var(--font-mono);
+  background: transparent;
+  color: inherit;
+}
+
+/* Literary Manuscript Preview Prose */
+.folio-prose {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.78;
+  color: #1c1917;
+}
+
+.dark .folio-prose {
+  color: #e7e5e4;
+}
+
+.folio-prose > * {
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin-left: -8px;
+  margin-right: -8px;
+}
+
+.folio-prose > [data-active-cursor="true"] {
+  background-color: rgba(159, 18, 57, 0.06);
+}
+
+.dark .folio-prose > [data-active-cursor="true"] {
+  background-color: rgba(251, 113, 133, 0.09);
+}
+
+.folio-prose h1 {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  margin-top: 0.5rem;
+  margin-bottom: 1.25rem;
+  color: #111110;
+  text-wrap: balance;
+}
+
+.dark .folio-prose h1 {
+  color: #fafaf9;
+}
+
+.folio-prose h2 {
+  font-family: var(--font-serif);
+  font-size: 1.325rem;
+  font-weight: 600;
+  line-height: 1.32;
+  margin-top: 1.85rem;
+  margin-bottom: 0.75rem;
+  color: #1c1917;
+}
+
+.dark .folio-prose h2 {
+  color: #f5f5f4;
+}
+
+.folio-prose h3 {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 1.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.folio-prose p {
+  margin-bottom: 1.05em;
+}
+
+.folio-prose blockquote {
+  margin: 1.25rem 0;
+  padding: 0.6rem 1.25rem;
+  background-color: rgba(28, 25, 23, 0.035);
+  border: 1px solid rgba(28, 25, 23, 0.08);
+  border-radius: 6px;
+  font-style: italic;
+  color: #44403c;
+}
+
+.dark .folio-prose blockquote {
+  background-color: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #d6d3d1;
+}
+
+.folio-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.folio-prose ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.folio-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.folio-prose li {
+  margin-bottom: 0.35rem;
+}
+
+.folio-prose hr {
+  border: none;
+  text-align: center;
+  margin: 1.75rem 0;
+  height: auto;
+}
+
+.folio-prose hr::after {
+  content: "* * *";
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.45em;
+  color: #78716c;
+}
+
+.dark .folio-prose hr::after {
+  color: #a8a29e;
+}
+
+.folio-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: rgba(28, 25, 23, 0.06);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.dark .folio-prose code {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+.folio-prose pre {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  background-color: rgba(28, 25, 23, 0.045);
+  border: 1px solid rgba(28, 25, 23, 0.09);
+  border-radius: 6px;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  margin-bottom: 1.15rem;
+}
+
+.dark .folio-prose pre {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.folio-prose pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.folio-prose a {
+  color: #9f1239;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dark .folio-prose a {
+  color: #fb7185;
+}
+
+/* WYSIWYG Notes Editor (TipTap ProseMirror) */
+.folio-notes-editor .ProseMirror {
+  outline: none;
+  min-height: 180px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1c1917;
+}
+
+.dark .folio-notes-editor .ProseMirror {
+  color: #e7e5e4;
+}
+
+.folio-notes-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #a8a29e;
+  pointer-events: none;
+  height: 0;
+}
+
+.dark .folio-notes-editor .ProseMirror p.is-editor-empty:first-child::before {
+  color: #57534e;
+}
+
+.folio-notes-editor .ProseMirror h1 {
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin-top: 0.25rem;
+  margin-bottom: 0.65rem;
+  color: #111110;
+}
+
+.dark .folio-notes-editor .ProseMirror h1 {
+  color: #fafaf9;
+}
+
+.folio-notes-editor .ProseMirror h2 {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-top: 1.1rem;
+  margin-bottom: 0.45rem;
+}
+
+.folio-notes-editor .ProseMirror h3 {
+  font-size: 0.975rem;
+  font-weight: 600;
+  margin-top: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.folio-notes-editor .ProseMirror p {
+  margin-bottom: 0.65rem;
+}
+
+.folio-notes-editor .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.folio-notes-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.folio-notes-editor .ProseMirror li {
+  margin-bottom: 0.2rem;
+}
+
+.folio-notes-editor .ProseMirror blockquote {
+  margin: 0.75rem 0;
+  padding: 0.45rem 0.9rem;
+  background-color: rgba(28, 25, 23, 0.035);
+  border: 1px solid rgba(28, 25, 23, 0.08);
+  border-radius: 5px;
+  font-style: italic;
+  color: #57534e;
+}
+
+.dark .folio-notes-editor .ProseMirror blockquote {
+  background-color: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #a8a29e;
+}
+
+.folio-notes-editor .ProseMirror code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: rgba(28, 25, 23, 0.06);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+.dark .folio-notes-editor .ProseMirror code {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.folio-notes-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid #e4dfd5;
+  margin: 1rem 0;
+}
+
+.dark .folio-notes-editor .ProseMirror hr {
+  border-top-color: #2e2c29;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

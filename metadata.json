@@ -1,0 +1,6 @@
+{
+  "name": "Folio — Fiction & Fanfiction Writing Studio",
+  "description": "A three-pane Markdown fiction writing studio with optional Vim keybindings, cursor-synced live preview, WYSIWYG story notes, and HTML/RTF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

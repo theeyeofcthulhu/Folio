@@ -18,4 +18,8 @@ contextBridge.exposeInMainWorld('electronFS', {
     ipcRenderer.invoke('folio:rename-note-node', { projectDir, oldRelPath, newRelPath }),
   deleteNoteNode: (projectDir, relPath) =>
     ipcRenderer.invoke('folio:delete-note-node', { projectDir, relPath }),
+  writeProjectConfig: (projectDir, config) =>
+    ipcRenderer.invoke('folio:write-project-config', { projectDir, config }),
+  sendProjectConfig: (projectDir, config) =>
+    ipcRenderer.send('folio:send-project-config', { projectDir, config }),
 });

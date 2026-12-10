@@ -6,8 +6,10 @@ import type {
   CursorPosition,
   NoteNode,
   ProjectData,
+  ProjectLayoutConfig,
   ProjectSummary,
 } from './types/workspace';
+import { DEFAULT_PROJECT_LAYOUT } from './data/defaultWorkspace';
 import { MarkdownEditorPane, type MarkdownEditorHandle } from './components/MarkdownEditorPane';
 import { MarkdownPreviewPane } from './components/MarkdownPreviewPane';
 import { NotesPane } from './components/NotesPane';
@@ -20,6 +22,7 @@ import {
   importProjectFromFileList,
   loadPreferences,
   loadRecentProjects,
+  normalizeProjectLayout,
   openProjectViaNativePicker,
   openRecentProject,
   persistChapterDelete,
@@ -29,7 +32,7 @@ import {
   persistNoteNodeDelete,
   persistNoteNodeRename,
   persistNoteWrite,
-  persistProjectSnapshot,
+  persistProjectConfig,
   recordRecentProject,
   removeRecentProject,
   sanitizeFileName,
@@ -44,10 +47,13 @@ export default function App() {
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1, offset: 0 });
 
   // Resizable split ratios & pane visibility
-  const [leftWidthPct, setLeftWidthPct] = useState(50);
-  const [topRightHeightPct, setTopRightHeightPct] = useState(56);
-  const [previewHidden, setPreviewHidden] = useState(false);
-  const [notesHidden, setNotesHidden] = useState(false);
+  const [leftWidthPct, setLeftWidthPct] = useState(DEFAULT_PROJECT_LAYOUT.leftWidthPct);
+  const [topRightHeightPct, setTopRightHeightPct] = useState(
+    DEFAULT_PROJECT_LAYOUT.topRightHeightPct
+  );
+  const [previewHidden, setPreviewHidden] = useState(DEFAULT_PROJECT_LAYOUT.previewHidden);
+  const [notesHidden, setNotesHidden] = useState(DEFAULT_PROJECT_LAYOUT.notesHidden);
+  const [notesTreeOpen, setNotesTreeOpen] = useState(preferences.notesTreeOpen);
 
   // Header & error banner UI state
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -62,6 +68,28 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
   const projectRef = useRef<ProjectData | null>(project);
   projectRef.current = project;
+
+  const currentLayout = useMemo<ProjectLayoutConfig>(
+    () => ({
+      leftWidthPct,
+      topRightHeightPct,
+      previewHidden,
+      notesHidden,
+      notesTreeOpen,
+    }),
+    [leftWidthPct, topRightHeightPct, previewHidden, notesHidden, notesTreeOpen]
+  );
+  const layoutRef = useRef<ProjectLayoutConfig>(currentLayout);
+  layoutRef.current = currentLayout;
+
+  const saveConfigForProject = useCallback(
+    (proj: ProjectData, layoutOverride?: ProjectLayoutConfig) => {
+      const nextLayout = layoutOverride ?? layoutRef.current;
+      layoutRef.current = nextLayout;
+      void persistProjectConfig(proj, nextLayout);
+    },
+    []
+  );
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -107,7 +135,7 @@ export default function App() {
         e.preventDefault();
         const current = projectRef.current;
         if (!current) return;
-        void persistProjectSnapshot(current);
+        void persistProjectConfig(current, layoutRef.current);
         const activeChap =
           current.chapters.find((c) => c.id === current.activeChapterId) || current.chapters[0];
         if (activeChap) {
@@ -119,6 +147,18 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showNotice]);
+
+  // Flush active project configuration on window unload
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const current = projectRef.current;
+      if (current) {
+        void persistProjectConfig(current, layoutRef.current, { fireAndForget: true });
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
 
   const activeChapter = useMemo(() => {
     if (!project) return null;
@@ -138,15 +178,23 @@ export default function App() {
     const container = mainContainerRef.current;
     if (!container) return;
 
+    let latestPct = layoutRef.current.leftWidthPct;
     const onMove = (moveEvent: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       const pct = ((moveEvent.clientX - rect.left) / rect.width) * 100;
-      setLeftWidthPct(Math.min(72, Math.max(28, pct)));
+      latestPct = Math.min(72, Math.max(28, pct));
+      setLeftWidthPct(latestPct);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       document.body.style.cursor = '';
+      if (projectRef.current) {
+        saveConfigForProject(projectRef.current, {
+          ...layoutRef.current,
+          leftWidthPct: latestPct,
+        });
+      }
     };
     document.body.style.cursor = 'col-resize';
     window.addEventListener('pointermove', onMove);
@@ -159,15 +207,23 @@ export default function App() {
     const column = rightColumnRef.current;
     if (!column) return;
 
+    let latestPct = layoutRef.current.topRightHeightPct;
     const onMove = (moveEvent: PointerEvent) => {
       const rect = column.getBoundingClientRect();
       const pct = ((moveEvent.clientY - rect.top) / rect.height) * 100;
-      setTopRightHeightPct(Math.min(78, Math.max(22, pct)));
+      latestPct = Math.min(78, Math.max(22, pct));
+      setTopRightHeightPct(latestPct);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       document.body.style.cursor = '';
+      if (projectRef.current) {
+        saveConfigForProject(projectRef.current, {
+          ...layoutRef.current,
+          topRightHeightPct: latestPct,
+        });
+      }
     };
     document.body.style.cursor = 'row-resize';
     window.addEventListener('pointermove', onMove);
@@ -176,11 +232,19 @@ export default function App() {
 
   // --- Project Switching Actions ---
   const activateLoadedProject = (loaded: ProjectData) => {
+    const restoredLayout = normalizeProjectLayout(loaded.layout, preferences.notesTreeOpen);
+    setLeftWidthPct(restoredLayout.leftWidthPct);
+    setTopRightHeightPct(restoredLayout.topRightHeightPct);
+    setPreviewHidden(restoredLayout.previewHidden);
+    setNotesHidden(restoredLayout.notesHidden);
+    setNotesTreeOpen(restoredLayout.notesTreeOpen);
+    layoutRef.current = restoredLayout;
+
     setProjectError(null);
     setProject(loaded);
     const updatedRecent = recordRecentProject(loaded.summary);
     setRecentProjects(updatedRecent);
-    void persistProjectSnapshot(loaded);
+    void persistProjectConfig(loaded, restoredLayout);
   };
 
   const handleCreateProject = async (params: { name: string; authorName: string }) => {
@@ -251,7 +315,7 @@ export default function App() {
         ...prev,
         summary: { ...prev.summary, name: newName },
       };
-      void persistProjectSnapshot(next);
+      saveConfigForProject(next);
       setRecentProjects(recordRecentProject(next.summary));
       return next;
     });
@@ -262,7 +326,7 @@ export default function App() {
     setProject((prev) => {
       if (!prev) return prev;
       const next = { ...prev, activeChapterId: id };
-      void persistProjectSnapshot(next);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -288,6 +352,7 @@ export default function App() {
         activeChapterId: newId,
       };
       void persistChapterWrite(next, newChapter);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -310,6 +375,7 @@ export default function App() {
         chapters: prev.chapters.map((c) => (c.id === id ? updatedChapter : c)),
       };
       void persistChapterRename(next, oldFileName, updatedChapter);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -328,6 +394,7 @@ export default function App() {
       if (target) {
         void persistChapterDelete(next, target);
       }
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -359,7 +426,7 @@ export default function App() {
         ...prev,
         notes: prev.notes.map((n) => (n.id === id ? { ...n, expanded: !n.expanded } : n)),
       };
-      void persistProjectSnapshot(next);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -380,6 +447,9 @@ export default function App() {
       content: `# Untitled Note ${existingCount}\n\n`,
       updatedAt: Date.now(),
     };
+    const nextLayout = { ...layoutRef.current, notesTreeOpen: true };
+    setNotesTreeOpen(true);
+    setPreferences((p) => ({ ...p, notesTreeOpen: true }));
     setProject((prev) => {
       if (!prev) return prev;
       const next = {
@@ -391,9 +461,9 @@ export default function App() {
         activeNoteId: newId,
       };
       void persistNoteWrite(next, newNote);
+      saveConfigForProject(next, nextLayout);
       return next;
     });
-    setPreferences((p) => ({ ...p, notesTreeOpen: true }));
   };
 
   const handleCreateFolder = (parentId: string | null) => {
@@ -412,6 +482,9 @@ export default function App() {
       expanded: true,
       updatedAt: Date.now(),
     };
+    const nextLayout = { ...layoutRef.current, notesTreeOpen: true };
+    setNotesTreeOpen(true);
+    setPreferences((p) => ({ ...p, notesTreeOpen: true }));
     setProject((prev) => {
       if (!prev) return prev;
       const next = {
@@ -419,9 +492,9 @@ export default function App() {
         notes: [...prev.notes, newFolder],
       };
       void persistNoteFolderCreate(next, newFolder);
+      saveConfigForProject(next, nextLayout);
       return next;
     });
-    setPreferences((p) => ({ ...p, notesTreeOpen: true }));
   };
 
   const handleRenameNode = (id: string, rawName: string) => {
@@ -471,6 +544,7 @@ export default function App() {
 
       const next = { ...prev, notes: updatedNotes };
       void persistNoteNodeRename(next, oldRelPath, updatedTarget, descendantNotes);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -504,6 +578,7 @@ export default function App() {
       if (target) {
         void persistNoteNodeDelete(next, target.relPath);
       }
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -579,6 +654,7 @@ export default function App() {
 
       const next = { ...prev, notes: updatedNotes };
       void persistNoteNodeRename(next, oldRelPath, updatedTarget, descendantNotes);
+      saveConfigForProject(next);
       return next;
     });
   };
@@ -644,23 +720,50 @@ export default function App() {
   };
 
   const handleTogglePreviewHide = () => {
-    setPreviewHidden((prev) => {
-      const next = !prev;
-      if (next && notesHidden) {
-        setNotesHidden(false);
-      }
-      return next;
-    });
+    const nextPreviewHidden = !previewHidden;
+    const nextNotesHidden = nextPreviewHidden && notesHidden ? false : notesHidden;
+    setPreviewHidden(nextPreviewHidden);
+    if (nextNotesHidden !== notesHidden) {
+      setNotesHidden(nextNotesHidden);
+    }
+    if (projectRef.current) {
+      saveConfigForProject(projectRef.current, {
+        ...layoutRef.current,
+        previewHidden: nextPreviewHidden,
+        notesHidden: nextNotesHidden,
+      });
+    }
   };
 
   const handleToggleNotesHide = () => {
-    setNotesHidden((prev) => {
-      const next = !prev;
-      if (next && previewHidden) {
-        setPreviewHidden(false);
-      }
-      return next;
-    });
+    const nextNotesHidden = !notesHidden;
+    const nextPreviewHidden = nextNotesHidden && previewHidden ? false : previewHidden;
+    setNotesHidden(nextNotesHidden);
+    if (nextPreviewHidden !== previewHidden) {
+      setPreviewHidden(nextPreviewHidden);
+    }
+    if (projectRef.current) {
+      saveConfigForProject(projectRef.current, {
+        ...layoutRef.current,
+        previewHidden: nextPreviewHidden,
+        notesHidden: nextNotesHidden,
+      });
+    }
+  };
+
+  const handleToggleNotesTree = () => {
+    const nextTreeOpen = !notesTreeOpen;
+    setNotesTreeOpen(nextTreeOpen);
+    setPreferences((prev) => ({
+      ...prev,
+      notesTreeOpen: nextTreeOpen,
+    }));
+    if (projectRef.current) {
+      saveConfigForProject(projectRef.current, {
+        ...layoutRef.current,
+        notesTreeOpen: nextTreeOpen,
+      });
+    }
   };
 
   return (
@@ -712,6 +815,9 @@ export default function App() {
                 onRemoveRecent={handleRemoveRecent}
                 onRenameActiveProject={handleRenameActiveProject}
                 onCloseProject={() => {
+                  if (projectRef.current) {
+                    saveConfigForProject(projectRef.current);
+                  }
                   setProjectError(null);
                   setProject(null);
                 }}
@@ -945,20 +1051,15 @@ export default function App() {
                   projectId={project.summary.id}
                   notes={project.notes}
                   activeNoteId={project.activeNoteId}
-                  treeOpen={preferences.notesTreeOpen}
+                  treeOpen={notesTreeOpen}
                   hidden={notesHidden}
                   onToggleHide={handleToggleNotesHide}
-                  onToggleTree={() =>
-                    setPreferences((prev) => ({
-                      ...prev,
-                      notesTreeOpen: !prev.notesTreeOpen,
-                    }))
-                  }
+                  onToggleTree={handleToggleNotesTree}
                   onSelectNote={(id) =>
                     setProject((prev) => {
                       if (!prev) return prev;
                       const next = { ...prev, activeNoteId: id };
-                      void persistProjectSnapshot(next);
+                      saveConfigForProject(next);
                       return next;
                     })
                   }

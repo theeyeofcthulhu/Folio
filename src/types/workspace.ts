@@ -38,12 +38,30 @@ export interface ProjectSummary {
   lastOpenedAt: number;
 }
 
+export interface ProjectLayoutConfig {
+  leftWidthPct: number;
+  topRightHeightPct: number;
+  previewHidden: boolean;
+  notesHidden: boolean;
+  notesTreeOpen: boolean;
+}
+
+export interface ProjectConfigFile {
+  version: 1;
+  activeChapterFile: string | null;
+  activeNoteRelPath: string | null;
+  collapsedNoteFolders: string[];
+  layout: ProjectLayoutConfig;
+  authorName?: string;
+}
+
 export interface ProjectData {
   summary: ProjectSummary;
   chapters: Chapter[];
   activeChapterId: string;
   notes: NoteNode[];
   activeNoteId: string | null;
+  layout?: ProjectLayoutConfig;
 }
 
 export interface AppPreferences {

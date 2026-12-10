@@ -1,9 +1,11 @@
-import { DEFAULT_PREFERENCES } from '../data/defaultWorkspace';
+import { DEFAULT_PREFERENCES, DEFAULT_PROJECT_LAYOUT } from '../data/defaultWorkspace';
 import type {
   AppPreferences,
   Chapter,
   NoteNode,
+  ProjectConfigFile,
   ProjectData,
+  ProjectLayoutConfig,
   ProjectSummary,
 } from '../types/workspace';
 
@@ -14,6 +16,7 @@ const RECENT_KEY = 'folio-recent-projects-v2';
 const PROJECT_DATA_PREFIX = 'folio-project-data-v1:';
 const LEGACY_V2_KEY = 'folio-studio-workspace-v2';
 const REMOVED_STARTER_ID = 'project-glass-observatory';
+const PROJECT_CONFIG_FILENAME = '.folio.json';
 
 // IndexedDB store for browser FileSystemDirectoryHandle persistence
 const IDB_NAME = 'folio-fs-handles';
@@ -133,7 +136,10 @@ export function removeRecentProject(id: string): ProjectSummary[] {
 
 export function saveBrowserProjectData(project: ProjectData): void {
   try {
-    localStorage.setItem(`${PROJECT_DATA_PREFIX}${project.summary.id}`, JSON.stringify(project));
+    const toSave = project.layout
+      ? project
+      : { ...project, layout: loadBrowserProjectData(project.summary.id)?.layout };
+    localStorage.setItem(`${PROJECT_DATA_PREFIX}${project.summary.id}`, JSON.stringify(toSave));
   } catch {
     // ignore
   }
@@ -154,6 +160,140 @@ export function loadBrowserProjectData(id: string): ProjectData | null {
 export function sanitizeFileName(name: string, fallback = 'Untitled'): string {
   const cleaned = name.replace(/[<>:"/\\|?*]/g, '').trim();
   return cleaned || fallback;
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+export function normalizeProjectLayout(
+  raw: Partial<ProjectLayoutConfig> | null | undefined,
+  fallbackNotesTreeOpen = DEFAULT_PROJECT_LAYOUT.notesTreeOpen
+): ProjectLayoutConfig {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const previewHidden = Boolean(src.previewHidden);
+  let notesHidden = Boolean(src.notesHidden);
+  if (previewHidden && notesHidden) {
+    notesHidden = false;
+  }
+
+  return {
+    leftWidthPct: clampNumber(src.leftWidthPct, 28, 72, DEFAULT_PROJECT_LAYOUT.leftWidthPct),
+    topRightHeightPct: clampNumber(
+      src.topRightHeightPct,
+      22,
+      78,
+      DEFAULT_PROJECT_LAYOUT.topRightHeightPct
+    ),
+    previewHidden,
+    notesHidden,
+    notesTreeOpen:
+      typeof src.notesTreeOpen === 'boolean' ? src.notesTreeOpen : fallbackNotesTreeOpen,
+  };
+}
+
+export function normalizeProjectConfig(
+  raw: unknown,
+  fallbackNotesTreeOpen = DEFAULT_PROJECT_LAYOUT.notesTreeOpen
+): ProjectConfigFile {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const layout = normalizeProjectLayout(
+    src.layout as Partial<ProjectLayoutConfig> | undefined,
+    fallbackNotesTreeOpen
+  );
+
+  const collapsedNoteFolders = Array.isArray(src.collapsedNoteFolders)
+    ? Array.from(
+        new Set(
+          src.collapsedNoteFolders.filter(
+            (item): item is string => typeof item === 'string' && item.trim().length > 0
+          )
+        )
+      )
+    : [];
+
+  const normalized: ProjectConfigFile = {
+    version: 1,
+    activeChapterFile:
+      typeof src.activeChapterFile === 'string' && src.activeChapterFile.length > 0
+        ? src.activeChapterFile
+        : null,
+    activeNoteRelPath:
+      typeof src.activeNoteRelPath === 'string' && src.activeNoteRelPath.length > 0
+        ? src.activeNoteRelPath
+        : null,
+    collapsedNoteFolders,
+    layout,
+  };
+
+  if (typeof src.authorName === 'string' && src.authorName.trim().length > 0) {
+    normalized.authorName = src.authorName.trim();
+  }
+
+  return normalized;
+}
+
+export function buildProjectConfig(
+  project: ProjectData,
+  layout: ProjectLayoutConfig
+): ProjectConfigFile {
+  const activeChapter =
+    project.chapters.find((c) => c.id === project.activeChapterId) || project.chapters[0] || null;
+  const activeNote = project.activeNoteId
+    ? project.notes.find((n) => n.id === project.activeNoteId && n.type === 'note') || null
+    : null;
+  const collapsedNoteFolders = project.notes
+    .filter((n) => n.type === 'folder' && n.expanded === false)
+    .map((n) => n.relPath);
+
+  const config: ProjectConfigFile = {
+    version: 1,
+    activeChapterFile: activeChapter ? activeChapter.fileName : null,
+    activeNoteRelPath: activeNote ? activeNote.relPath : null,
+    collapsedNoteFolders,
+    layout: normalizeProjectLayout(layout),
+  };
+
+  const trimmedAuthor = project.summary.authorName.trim();
+  if (trimmedAuthor) {
+    config.authorName = trimmedAuthor;
+  }
+
+  return config;
+}
+
+function applyProjectConfig(
+  chapters: Chapter[],
+  notes: NoteNode[],
+  config: ProjectConfigFile | null
+): {
+  activeChapterId: string;
+  activeNoteId: string | null;
+  notes: NoteNode[];
+  layout?: ProjectLayoutConfig;
+  authorName: string;
+} {
+  const collapsedSet = new Set(config?.collapsedNoteFolders || []);
+  const hydratedNotes = notes.map((node) =>
+    node.type === 'folder' ? { ...node, expanded: !collapsedSet.has(node.relPath) } : node
+  );
+
+  const matchedChapter = config?.activeChapterFile
+    ? chapters.find((c) => c.fileName === config.activeChapterFile)
+    : null;
+  const firstNote = hydratedNotes.find((n) => n.type === 'note') || null;
+  const matchedNote = config?.activeNoteRelPath
+    ? hydratedNotes.find((n) => n.type === 'note' && n.relPath === config.activeNoteRelPath)
+    : null;
+
+  return {
+    activeChapterId: matchedChapter ? matchedChapter.id : chapters[0].id,
+    activeNoteId: matchedNote ? matchedNote.id : firstNote ? firstNote.id : null,
+    notes: hydratedNotes,
+    ...(config ? { layout: config.layout } : {}),
+    authorName: config?.authorName || '',
+  };
 }
 
 // --- IndexedDB helpers for FileSystemDirectoryHandle ---
@@ -315,8 +455,20 @@ async function loadProjectFromFsAccessHandle(
     });
   }
 
-  const notes = await readNotesFromFsAccess(notesHandle, '', null);
-  const firstNote = notes.find((n) => n.type === 'note') || null;
+  const rawNotes = await readNotesFromFsAccess(notesHandle, '', null);
+  let savedConfig: ProjectConfigFile | null = null;
+  try {
+    const configHandle = await rootHandle.getFileHandle(PROJECT_CONFIG_FILENAME);
+    const configFile = await configHandle.getFile();
+    savedConfig = normalizeProjectConfig(
+      JSON.parse(await configFile.text()),
+      loadPreferences().notesTreeOpen
+    );
+  } catch {
+    savedConfig = null;
+  }
+
+  const applied = applyProjectConfig(chapters, rawNotes, savedConfig);
   const id = existingId || `fs:${rootHandle.name}:${Date.now()}`;
 
   activeBrowserDirHandles.set(id, rootHandle);
@@ -328,15 +480,16 @@ async function loadProjectFromFsAccessHandle(
       summary: {
         id,
         name: rootHandle.name,
-        authorName: '',
+        authorName: applied.authorName,
         source: 'fs-access',
         path: `Local folder: ${rootHandle.name}`,
         lastOpenedAt: Date.now(),
       },
       chapters,
-      activeChapterId: chapters[0].id,
-      notes,
-      activeNoteId: firstNote ? firstNote.id : null,
+      activeChapterId: applied.activeChapterId,
+      notes: applied.notes,
+      activeNoteId: applied.activeNoteId,
+      layout: applied.layout,
     },
   };
 }
@@ -357,10 +510,15 @@ export async function importProjectFromFileList(files: FileList): Promise<Projec
 
   const chapterFiles: Array<{ fileName: string; file: File }> = [];
   const noteFiles: Array<{ relPath: string; file: File }> = [];
+  let configFile: File | null = null;
 
   for (const file of Array.from(files)) {
     const rel = file.webkitRelativePath || file.name;
     const parts = rel.split('/');
+    if (parts.length === 2 && parts[1] === PROJECT_CONFIG_FILENAME) {
+      configFile = file;
+      continue;
+    }
     if (parts.length < 3) continue;
 
     const topSubdir = parts[1];
@@ -449,20 +607,33 @@ export async function importProjectFromFileList(files: FileList): Promise<Projec
     });
   }
 
-  const firstNote = notes.find((n) => n.type === 'note') || null;
+  let savedConfig: ProjectConfigFile | null = null;
+  if (configFile) {
+    try {
+      savedConfig = normalizeProjectConfig(
+        JSON.parse(await configFile.text()),
+        loadPreferences().notesTreeOpen
+      );
+    } catch {
+      savedConfig = null;
+    }
+  }
+
+  const applied = applyProjectConfig(chapters, notes, savedConfig);
   const project: ProjectData = {
     summary: {
       id: `browser:${sanitizeFileName(rootName)}:${Date.now()}`,
       name: rootName,
-      authorName: '',
+      authorName: applied.authorName,
       source: 'browser',
       path: `Imported folder: ${rootName}`,
       lastOpenedAt: Date.now(),
     },
     chapters,
-    activeChapterId: chapters[0].id,
-    notes,
-    activeNoteId: firstNote ? firstNote.id : null,
+    activeChapterId: applied.activeChapterId,
+    notes: applied.notes,
+    activeNoteId: applied.activeNoteId,
+    layout: applied.layout,
   };
 
   saveBrowserProjectData(project);
@@ -556,6 +727,7 @@ export async function createNewProject(params: {
         updatedAt: now,
       },
     ],
+    layout: normalizeProjectLayout(undefined, loadPreferences().notesTreeOpen),
   };
   saveBrowserProjectData(project);
   return { ok: true, project };
@@ -613,7 +785,7 @@ export async function openRecentProject(summary: ProjectSummary): Promise<Projec
         ...res.project,
         summary: {
           ...res.project.summary,
-          authorName: summary.authorName || res.project.summary.authorName,
+          authorName: res.project.summary.authorName || summary.authorName,
         },
       },
     };
@@ -636,7 +808,7 @@ export async function openRecentProject(summary: ProjectSummary): Promise<Projec
       }
       const loaded = await loadProjectFromFsAccessHandle(handle, summary.id);
       if (loaded.ok) {
-        loaded.project.summary.authorName = summary.authorName;
+        loaded.project.summary.authorName = loaded.project.summary.authorName || summary.authorName;
       }
       return loaded;
     } catch {
@@ -684,7 +856,49 @@ async function resolveNestedDir(
   return current;
 }
 
-export async function persistProjectSnapshot(project: ProjectData): Promise<void> {
+export async function persistProjectConfig(
+  project: ProjectData,
+  layout: ProjectLayoutConfig,
+  options?: { fireAndForget?: boolean }
+): Promise<void> {
+  const normalizedLayout = normalizeProjectLayout(layout);
+  const config = buildProjectConfig(project, normalizedLayout);
+
+  if (project.summary.source === 'electron' && window.electronFS && project.summary.path) {
+    if (options?.fireAndForget) {
+      window.electronFS.sendProjectConfig(project.summary.path, config);
+    } else {
+      await window.electronFS.writeProjectConfig(project.summary.path, config);
+    }
+    return;
+  }
+
+  if (project.summary.source === 'fs-access') {
+    const root = activeBrowserDirHandles.get(project.summary.id);
+    if (root) {
+      try {
+        const fh = await root.getFileHandle(PROJECT_CONFIG_FILENAME, { create: true });
+        const w = await fh.createWritable();
+        await w.write(JSON.stringify(config, null, 2) + '\n');
+        await w.close();
+      } catch {
+        // ignore if browser FS Access restricts hidden files
+      }
+    }
+    return;
+  }
+
+  saveBrowserProjectData({ ...project, layout: normalizedLayout });
+}
+
+export async function persistProjectSnapshot(
+  project: ProjectData,
+  layout?: ProjectLayoutConfig
+): Promise<void> {
+  if (layout) {
+    await persistProjectConfig(project, layout);
+    return;
+  }
   if (project.summary.source === 'browser') {
     saveBrowserProjectData(project);
   }

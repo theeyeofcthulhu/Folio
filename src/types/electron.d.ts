@@ -1,4 +1,4 @@
-import type { ProjectData } from './workspace';
+import type { ProjectConfigFile, ProjectData } from './workspace';
 
 export interface ElectronLoadResult {
   ok?: boolean;
@@ -26,6 +26,8 @@ export interface ElectronFSBridge {
     newRelPath: string
   ) => Promise<{ ok: boolean }>;
   deleteNoteNode: (projectDir: string, relPath: string) => Promise<{ ok: boolean }>;
+  writeProjectConfig: (projectDir: string, config: ProjectConfigFile) => Promise<{ ok: boolean }>;
+  sendProjectConfig: (projectDir: string, config: ProjectConfigFile) => void;
 }
 
 declare global {

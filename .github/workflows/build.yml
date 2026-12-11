@@ -1,0 +1,37 @@
+name: Build Electron App
+
+on:
+  push:
+    tags:
+      - 'v*' # Triggers automatically when you push a version tag (e.g., v1.0.0)
+  workflow_dispatch: # Also adds a manual "Run workflow" button in GitHub
+
+permissions:
+  contents: write # Allows GitHub Actions to attach installers to a GitHub Release
+
+jobs:
+  release:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --publish always

@@ -16,7 +16,7 @@ node_modules:
 
 build: node_modules
 	npm run build
-	npx electron-builder --linux AppImage --win
+	npx electron-builder --linux AppImage
 
 install: build
 	@mkdir -p "$(BIN_DIR)" "$(APP_DIR)" "$(ICON_DIR)"
